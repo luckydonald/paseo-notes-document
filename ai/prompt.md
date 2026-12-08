@@ -52,3 +52,11 @@ It could look like this:
 
 ❯ Add a commented out disclaimer about the index file being auto-generated. Monofont for the editor.
 
+❯ Plan accepted.
+
+❯ Install the plugin to paseo once done.
+
+❯ Switch to yarn and use the global symlinked (hardlinked?) node_modules approach to save disk space.
+
+❯ Yarn 4 obviously.
+

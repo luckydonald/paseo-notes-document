@@ -1,0 +1,7 @@
+{
+  "id": "notes-document",
+  "name": "Notes document",
+  "requirements": {
+    "paseo": ">=0.19.2"
+  }
+}

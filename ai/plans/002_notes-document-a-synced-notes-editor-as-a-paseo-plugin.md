@@ -78,6 +78,7 @@ A CRDT library like Yjs is avoided, because whether it bundles and gets secure r
 - Remote changes move the cursor and selection along with the text (`transformIndex`), restored with `setSelection`.
 - While the user is typing or adjusting the selection, remote changes are held back for a short idle window (about 400 ms), so autocorrect, IME composition and handle dragging are not interrupted. Held back operations keep being transformed against local edits.
 - Keyboard avoidance, so the cursor line is not hidden.
+- Monospace font (Menlo on iOS, `monospace` elsewhere).
 - Theme colors only, `layout.compact` padding.
 
 Out of scope: showing other people's cursors (a native `TextInput` cannot draw them) and rich text or markdown preview.

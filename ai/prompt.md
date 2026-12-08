@@ -17,3 +17,5 @@
 
 ❯ Implement [@`ai/initial.md`](./initial.md)
 
+❯ Fetch Paseo via the `./script/fetch_ref 'url' --no-ide` command.
+

@@ -60,3 +60,6 @@ It could look like this:
 
 ❯ Yarn 4 obviously.
 
+❯ Create a github repo which can be public and push.
+Also the saved state footer bar is taking up half of the screen, instead of just the minimal needed space. Also put the saving/saved last, and the filepath first, so it doesn't wobble when switching states.
+

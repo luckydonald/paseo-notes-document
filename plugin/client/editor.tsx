@@ -1,7 +1,7 @@
 import { useRpc, useSubscription } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Text, TextInput, View } from "react-native";
+import { Keyboard, type KeyboardEvent, Platform, Text, TextInput, View } from "react-native";
 import { submitNote, type Target, watchNote } from "../shared/protocol";
 import { NoteSession, type SessionOptions } from "./session";
 
@@ -21,17 +21,19 @@ function useKeyboardOverlap(view: React.RefObject<View | null>): number {
   const [overlap, setOverlap] = useState(0);
   useEffect(() => {
     if (Platform.OS !== "ios") return;
-    // Measured in window coordinates, as the panel can start anywhere on screen.
-    const show = Keyboard.addListener("keyboardWillChangeFrame", ({ endCoordinates }) => {
+    // Only measure once the keyboard stopped moving: the app may lift the panel itself,
+    // and measuring earlier would reserve the keyboard height a second time.
+    const measure = ({ endCoordinates }: KeyboardEvent): void => {
       view.current?.measureInWindow((_x, y, _width, height) => {
-        setOverlap(Math.max(0, y + height - endCoordinates.screenY));
+        setOverlap(Math.max(0, Math.min(height, y + height - endCoordinates.screenY)));
       });
-    });
-    const hide = Keyboard.addListener("keyboardWillHide", () => setOverlap(0));
-    return () => {
-      show.remove();
-      hide.remove();
     };
+    const subscriptions = [
+      Keyboard.addListener("keyboardDidShow", measure),
+      Keyboard.addListener("keyboardDidChangeFrame", measure),
+      Keyboard.addListener("keyboardWillHide", () => setOverlap(0)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [view]);
   return overlap;
 }
@@ -118,22 +120,28 @@ export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEdit
         fontSize: compact ? 16 : 14,
         textAlignVertical: "top" as const,
       },
-      status: {
+      footer: {
+        flexGrow: 0,
+        flexShrink: 0,
+        flexDirection: "row" as const,
+        gap: 6,
         paddingHorizontal: padding,
         paddingVertical: 4,
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
+      },
+      path: { flexShrink: 1, color: theme.colors.foregroundMuted, fontSize: 12 },
+      error: { paddingHorizontal: padding, color: theme.colors.statusDanger, fontSize: 12 },
+      // A fixed minimum, so a truncated path does not move when the state changes.
+      status: {
+        minWidth: 56,
         color: lost ? theme.colors.statusWarning : theme.colors.foregroundMuted,
         fontSize: 12,
       },
     };
   }, [theme, compact, lost]);
 
-  const status = lost
-    ? `Not connected, retrying.${subscription.status === "error" ? ` ${subscription.error.message}` : ""}`
-    : !state.ready
-      ? "Loading…"
-      : `${state.unsaved ? "Saving…" : "Saved"} · ${state.path}`;
+  const status = lost ? "Offline, retrying" : !state.ready ? "Loading…" : state.unsaved ? "Saving…" : "Saved";
 
   return (
     <View ref={container} style={[styles.container, { paddingBottom: overlap }]}>
@@ -154,9 +162,17 @@ export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEdit
         autoCapitalize="sentences"
         style={styles.input}
       />
-      <Text numberOfLines={1} ellipsizeMode="head" style={styles.status}>
-        {status}
-      </Text>
+      <View style={styles.footer}>
+        {state.path ? (
+          <Text numberOfLines={1} ellipsizeMode="head" style={styles.path}>
+            {state.path} ·
+          </Text>
+        ) : null}
+        <Text numberOfLines={1} style={styles.status}>
+          {status}
+        </Text>
+      </View>
+      {subscription.status === "error" ? <Text style={styles.error}>{subscription.error.message}</Text> : null}
     </View>
   );
 }

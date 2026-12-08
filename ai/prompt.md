@@ -19,3 +19,24 @@
 
 ❯ Fetch Paseo via the `./script/fetch_ref 'url' --no-ide` command.
 
+❯ Question answered.
+> <details><summary>
+>
+>> 1. Where should each workspace's notes file live? The Paseo plugin server runs Node natively, so no FastAPI is needed either way.
+>
+> (click to expand)
+>
+> </summary>
+>
+>> **Notes file** (1/1) <kbd>Single Select</kbd><br>
+>> Where should each workspace's notes file live? The Paseo plugin server runs Node natively, so no FastAPI is needed either way.
+> - [ ] 1\. Paseo data dir (Recommended)
+>   - _~/.paseo/plugin-data/notes-document/<workspaceId>.md. Never shows up in git, survives removing a worktree. Agents only see it if given the path._
+> - [ ] 2\. Inside the workspace
+>   - _A NOTES.md file in the workspace folder. Agents and editors can read and change it (the plugin watches it), but it shows in git status and is lost with the worktree._
+> - [x] 3\. _Type something:_
+>   - > Both*: Paseo data dir if you open a window from the sidebar which is not related to any workspace. Otherwise the workspace, but for git subtrees it's stored in the main repo, at `.notes/index.md` for non-worktree, otherwise `.notes/worktrees/${WORKTREE}.md`.
+>
+> </details>
+>
+

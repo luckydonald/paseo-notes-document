@@ -40,3 +40,15 @@
 > </details>
 >
 
+❯ Rename `index.md` to instead `root.md`, and automatically have `index.md` be a list of files. It would be simply build from a dir scan each after writing (debounced and single one of those at a time, if it gets slow as the list goes long or the hdd is slowass).
+It could look like this:
+```index.md
+# Notes
+- [`root.md`](./root.md)
+- `worktrees/`
+  - [`some-worktree-name-idk.md`](./worktrees/some-worktree-name-idk.md)
+  - [`mangos-are-yummy-fruits-what-am-i-doing-here.md`](./worktrees/mangos-are-yummy-fruits-what-am-i-doing-here.md)
+```
+
+❯ Add a commented out disclaimer about the index file being auto-generated. Monofont for the editor.
+

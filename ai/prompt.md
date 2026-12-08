@@ -15,3 +15,5 @@
 
 #### Previous user prompts:
 
+❯ Implement [@`ai/initial.md`](./initial.md)
+

@@ -7,7 +7,7 @@
 export type Component = number | string;
 export type Operation = Component[];
 
-/** Above this edit distance a diff degrades to one replaced block. */
+/** Above this edit distance a diff compares whole lines instead of characters. */
 const MAX_EDIT_DISTANCE = 1500;
 
 /** Appends a component, merging it with its neighbour and keeping inserts before deletes. */
@@ -170,7 +170,7 @@ export function transformIndex(position: number, op: Operation): number {
 
 type Edit = { kind: "keep" | "delete" | "insert"; value: string };
 
-/** Myers diff over code points, `null` if the texts are further apart than `MAX_EDIT_DISTANCE`. */
+/** Myers diff over code points or lines, `null` if the texts are further apart than `MAX_EDIT_DISTANCE`. */
 function myers(a: string[], b: string[]): Edit[] | null {
   const limit = Math.min(a.length + b.length, MAX_EDIT_DISTANCE);
   const offset = limit + 1;
@@ -216,6 +216,8 @@ function backtrack(a: string[], b: string[], trace: Int32Array[], distance: numb
   return edits.reverse();
 }
 
+const lines = (characters: string[]): string[] => characters.join("").match(/[^\n]*\n|[^\n]+$/g) ?? [];
+
 /** The operation turning `before` into `after`. Never splits surrogate pairs. */
 export function diff(before: string, after: string): Operation {
   const a = Array.from(before);
@@ -229,7 +231,8 @@ export function diff(before: string, after: string): Operation {
   const middleB = b.slice(start, b.length - end);
   const op: Operation = [];
   push(op, a.slice(0, start).join("").length);
-  const edits = myers(middleA, middleB);
+  const edits = myers(middleA, middleB) ?? myers(lines(middleA), lines(middleB));
+  // Only reached if even thousands of lines differ.
   if (edits === null) {
     push(op, middleB.join(""));
     push(op, -middleA.join("").length);

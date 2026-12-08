@@ -25,6 +25,15 @@ describe("ot", () => {
     expect(apply("one\n2\nthree\n", a)).toBe("ONE\n2\nTHREE\n");
   });
 
+  it("only replaces changed lines when there is too much to diff by character", () => {
+    const block = (letter: string) => `${letter.repeat(1000)}\n`;
+    const before = `${block("a")}keep me\n${block("b")}`;
+    const after = `${block("c")}keep me\n${block("d")}`;
+    const op = diff(before, after);
+    expect(apply(before, op)).toBe(after);
+    expect(op).toContain("keep me\n".length);
+  });
+
   it("never splits a surrogate pair", () => {
     expect(diff("😀", "😁")).toEqual(["😁", -2]);
   });

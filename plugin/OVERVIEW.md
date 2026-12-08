@@ -5,6 +5,8 @@ A plain text markdown notes editor, synced live between all Paseo clients.
 ## How it works
 
 The plugin server on the daemon holds the note, merges concurrent edits with operational transformation and saves it as a markdown file.
+Clients only ever send what changed, so an outdated client adds its edits to the current note instead of replacing it.
+Typing which could not be sent yet is kept while the app runs, and delivered when the note is opened again.
 Changes made to the file by agents or other editors show up in the open editors.
 
 ## Setup

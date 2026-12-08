@@ -12,14 +12,15 @@ import type { Target } from "./shared/protocol";
 const GLOBAL: Target = { kind: "global" };
 
 function GlobalNotes({ theme, layout, host }: PluginScreenProps) {
-  return <NoteEditor key={host.id} target={GLOBAL} theme={theme} compact={layout.compact} />;
+  return <NoteEditor key={host.id} sessionKey={host.id} target={GLOBAL} theme={theme} compact={layout.compact} />;
 }
 
-function WorkspaceNotes({ theme, layout, workspaceId, tab }: PluginWorkspacePanelProps) {
+function WorkspaceNotes({ theme, layout, host, workspaceId, tab }: PluginWorkspacePanelProps) {
   const target = useMemo<Target>(() => ({ kind: "workspace", workspaceId }), [workspaceId]);
   return (
     <NoteEditor
       key={workspaceId}
+      sessionKey={`${host.id}/${workspaceId}`}
       target={target}
       theme={theme}
       compact={layout.compact}

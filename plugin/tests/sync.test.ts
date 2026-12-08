@@ -33,6 +33,7 @@ class Client {
   up: (() => void)[] = [];
   private unsubscribe = () => {};
   private ids = 0;
+  sent: Parameters<NoteDocument["submit"]>[0][] = [];
   readonly session: NoteSession;
 
   constructor(
@@ -43,6 +44,7 @@ class Client {
       submit: (input) =>
         new Promise((resolve, reject) => {
           const target = this.document;
+          this.sent.push(input);
           this.up.push(() => (target === this.document ? resolve({ accepted: target.submit(input) }) : reject()));
         }),
       resync: () => this.connect(this.document),
@@ -134,6 +136,78 @@ describe("sync", () => {
       client.up.shift()!();
       if (!delivered) first();
       expect(serverText(document)).toBe(`${before}one two `);
+    }
+  });
+
+  it("keeps newer lines when typing into an outdated input", async () => {
+    await writeFile(join(directory, "root.md"), "old\n");
+    const document = await open();
+    vi.useFakeTimers();
+    const [a, b] = [new Client("a", document), new Client("b", document)];
+    await settle([a, b]);
+    a.session.edit("old\nnewer one\n");
+    a.session.edit("old\nnewer one\nnewer two\n");
+    await settle([a, b]);
+    // The input of `b` never took over the new value and still shows the old one.
+    b.session.edit("old\nstale line\n");
+    b.session.edit(`${b.session.text}`);
+    await settle([a, b]);
+    for (const line of ["newer one", "newer two", "stale line"]) expect(serverText(document)).toContain(line);
+    expect(a.session.text).toBe(serverText(document));
+  });
+
+  it("still deletes remote text the input does show", async () => {
+    const document = await open();
+    vi.useFakeTimers();
+    const [a, b] = [new Client("a", document), new Client("b", document)];
+    await settle([a, b]);
+    a.session.edit("x");
+    await settle([a, b]);
+    b.session.edit("");
+    await settle([a, b]);
+    expect(serverText(document)).toBe("");
+  });
+
+  it("only adds its own line after being offline through a restart", async () => {
+    await writeFile(join(directory, "root.md"), "title\ndoomed\n");
+    const first = await open();
+    vi.useFakeTimers();
+    const stale = new Client("a", first);
+    await settle([stale]);
+    stale.session.edit("title\ndoomed\nfrom the past\n");
+    await writeFile(join(directory, "root.md"), "title\nrewritten\n");
+    const second = await open();
+    stale.connect(second);
+    await settle([stale]);
+    expect(serverText(second)).toContain("rewritten\n");
+    expect(serverText(second)).toContain("from the past\n");
+    expect(serverText(second)).not.toContain("doomed");
+  });
+
+  it("delivers typing once after being closed while offline and reopened", async () => {
+    for (const delivered of [true, false]) {
+      const document = await open();
+      const client = new Client(`c${delivered}`, document);
+      await vi.waitFor(() => client.session.receive(client.down.shift()!));
+      const before = client.session.text;
+      client.session.edit(`${before}one `);
+      client.session.edit(`${before}one two `);
+      client.session.dispose();
+      // Delivered but the response never arrives, or nothing arrives at all.
+      if (delivered) document.submit(client.sent.at(-1)!);
+      const other = new Client(`d${delivered}`, document);
+      other.session.receive(other.down.shift()!);
+      other.session.edit(`other ${other.session.text}`);
+      other.up.shift()!();
+      client.session.attach();
+      client.connect(document);
+      vi.useFakeTimers();
+      await settle([client]);
+      vi.useRealTimers();
+      const count = (text: string, word: string) => text.split(word).length - 1;
+      for (const word of ["one ", "two ", "other "]) {
+        expect(count(serverText(document), word)).toBe(count(before, word) + 1);
+      }
     }
   });
 

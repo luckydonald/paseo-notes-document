@@ -63,3 +63,5 @@ It could look like this:
 ❯ Create a github repo which can be public and push.
 Also the saved state footer bar is taking up half of the screen, instead of just the minimal needed space. Also put the saving/saved last, and the filepath first, so it doesn't wobble when switching states.
 
+❯ Make sure a stale client does not override the whole file. That is why you should only sync the actual changes and not the file itself. That way if you enter something into a very old version of the file, it will at least though that line to the new version at some point somewhere. So proper changes made algorythm, no full file sync.
+

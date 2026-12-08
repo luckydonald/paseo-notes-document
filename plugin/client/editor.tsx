@@ -9,7 +9,12 @@ const MONOSPACE = Platform.OS === "ios" ? "Menlo" : "monospace";
 
 const createId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
+/** Editors closed before the server confirmed their typing, to deliver it when opened again. */
+const parked = new Map<string, NoteSession>();
+
 export interface NoteEditorProps {
+  /** Identifies the note across hosts. */
+  sessionKey: string;
   target: Target;
   theme: PluginTheme;
   compact: boolean;
@@ -38,7 +43,7 @@ function useKeyboardOverlap(view: React.RefObject<View | null>): number {
   return overlap;
 }
 
-export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEditorProps) {
+export function NoteEditor({ sessionKey, target, theme, compact, onUnsavedChange }: NoteEditorProps) {
   const submit = useRpc(submitNote);
   const [attempt, setAttempt] = useState(0);
 
@@ -49,16 +54,19 @@ export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEdit
   };
   const optionsRef = useRef(options);
   optionsRef.current = options;
-  const [session] = useState(
-    () =>
-      new NoteSession({
-        submit: (input) => optionsRef.current.submit(input),
-        resync: () => optionsRef.current.resync(),
-        createId,
-      }),
-  );
+  const [session] = useState(() => {
+    const proxy: SessionOptions = {
+      submit: (input) => optionsRef.current.submit(input),
+      resync: () => optionsRef.current.resync(),
+      createId,
+    };
+    const previous = parked.get(sessionKey);
+    parked.delete(sessionKey);
+    previous?.setOptions(proxy);
+    return previous ?? new NoteSession(proxy);
+  });
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(session.text);
   const [state, setState] = useState(session.state);
   const input = useRef<TextInput>(null);
   const container = useRef<View>(null);
@@ -77,8 +85,9 @@ export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEdit
       offText();
       offState();
       session.dispose();
+      if (session.state.unsaved) parked.set(sessionKey, session);
     };
-  }, [session]);
+  }, [session, sessionKey]);
 
   // A new value moves the cursor, so put it back where it belongs.
   useLayoutEffect(() => {
@@ -101,8 +110,9 @@ export function NoteEditor({ target, theme, compact, onUnsavedChange }: NoteEdit
 
   const onChangeText = useCallback(
     (value: string) => {
-      session.edit(value);
       setText(value);
+      // Replaces the value again if newer changes had to be merged in.
+      session.edit(value);
     },
     [session],
   );

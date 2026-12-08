@@ -7,6 +7,17 @@ export const IDLE_MS = 400;
 /** But never longer than this. */
 export const MAX_HOLD_MS = 2000;
 const RETRY_MS = 2000;
+const MAX_SHOWN = 10;
+
+/** The size of the single replaced range turning `before` into `after`, as a keystroke or paste does. */
+function replacedSize(before: string, after: string): number {
+  const shorter = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shorter && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < shorter - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return before.length + after.length - 2 * (start + end);
+}
 
 export interface Selection {
   start: number;
@@ -39,6 +50,10 @@ export class NoteSession {
   private revision = 0;
   private inflight: { op: Operation; opId: string } | null = null;
   private buffer: Operation | null = null;
+  /** What `buffer` was sent as while closing, in case that arrives without us hearing back. */
+  private tail: { op: Operation; opId: string } | null = null;
+  /** The texts the input may be displaying, as it does not have to take over a new value. */
+  private shown: string[] = [""];
 
   private queue: NoteEvent[] = [];
   private lastActivity = 0;
@@ -67,14 +82,36 @@ export class NoteSession {
     return () => this.stateListeners.delete(listener);
   }
 
-  /** The user typed, pasted, cut, ... */
+  /**
+   * The user typed, pasted, cut, ... and the input now contains `text`.
+   * Only what the user changed is taken from it, never the text as a whole: it may be outdated.
+   */
   edit(text: string): void {
-    if (!this.state.ready || text === this.text) return;
-    const op = diff(this.text, text);
-    this.text = text;
-    this.buffer = this.buffer ? compose(this.buffer, op) : op;
+    if (!this.state.ready) return;
+    if (text === this.text) {
+      this.shown = [text];
+      return;
+    }
+    // The change was made to whichever displayed text is closest to the result.
+    let from = this.text;
+    let smallest = Infinity;
+    for (const candidate of [...this.shown].reverse()) {
+      const size = candidate === text ? Infinity : replacedSize(candidate, text);
+      if (size < smallest) {
+        smallest = size;
+        from = candidate;
+      }
+    }
+    const [mine, unseen] = transform(diff(from, text), diff(from, this.text));
+    this.text = apply(this.text, mine);
+    this.buffer = this.buffer ? compose(this.buffer, mine) : mine;
+    this.shown = [text];
     this.touch();
     this.send();
+    if (this.text !== text) {
+      this.moveSelection(unseen);
+      this.emitText();
+    }
   }
 
   select(selection: Selection): void {
@@ -104,7 +141,8 @@ export class NoteSession {
     clearTimeout(this.holdTimer);
     clearTimeout(this.retryTimer);
     if (this.inflight && this.buffer) {
-      this.transmit([this.inflight, { op: this.buffer, opId: this.options.createId() }]);
+      this.tail = { op: this.buffer, opId: this.options.createId() };
+      this.transmit([this.inflight, this.tail]);
     }
   }
 
@@ -117,7 +155,9 @@ export class NoteSession {
     let base = this.base;
     if (this.inflight && snapshot.recentOpIds.includes(this.inflight.opId)) {
       base = apply(base, this.inflight.op);
+      if (this.tail && snapshot.recentOpIds.includes(this.tail.opId)) base = apply(base, this.tail.op);
     }
+    this.tail = null;
     // Three way merge of what we typed and what happened on the server meanwhile.
     const ours = this.state.ready ? diff(base, this.text) : [];
     this.inflight = null;
@@ -219,7 +259,15 @@ export class NoteSession {
       }, RETRY_MS);
     };
     this.options.submit({ epoch: this.epoch, baseRevision: this.revision, ops }).then(({ accepted }) => {
-      if (!accepted && this.inflight?.opId === opId && !this.disposed) this.options.resync();
+      if (this.inflight?.opId !== opId) return;
+      if (!accepted) {
+        if (!this.disposed) this.options.resync();
+      } else if (this.disposed && (ops.length > 1 || !this.buffer)) {
+        // Closed, so no confirmation will arrive through the subscription.
+        this.base = this.text;
+        this.inflight = this.buffer = this.tail = null;
+        this.update({ unsaved: false });
+      }
     }, retry);
   }
 
@@ -231,6 +279,7 @@ export class NoteSession {
   }
 
   private emitText(): void {
+    this.shown = [...this.shown.filter((text) => text !== this.text), this.text].slice(-MAX_SHOWN);
     for (const listener of this.textListeners) listener();
   }
 }
